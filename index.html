@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bean Measurement Game</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* --- CONTAINER STYLING --- */
+
+        /* Ruler specific container styling (40px height, border, shadow) */
+        .ruler-container {
+            display: flex;
+            height: 40px; /* Fixed height for visual clarity */
+            border-radius: 0.5rem;
+            border: 1px solid #D1D5DB; /* Added border for the whole strip */
+            overflow: hidden; /* Keeps block borders and content inside the rounded container */
+        }
+
+        /* Bean specific container styling (20px height, NO border, NO shadow) */
+        .bean-container {
+            display: flex;
+            height: 20px; /* Cut height in half */
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+
+        /* --- BLOCK STYLING --- */
+
+        /* Style for the individual blocks in the ruler (with separation lines) */
+        .ruler-block {
+            flex-grow: 1;
+            min-width: 0;
+            height: 100%;
+            box-sizing: border-box; /* Include border in the element's total width */
+            border-right: 1px solid #D1D5DB; /* Separator line */
+        }
+        
+        /* Style for the individual blocks that make up the BEAN visualization (solid block) */
+        .bean-visual-block {
+            flex-grow: 1;
+            min-width: 0;
+            height: 100%;
+            box-sizing: border-box;
+            /* NOTE: No border-right applied here to make the bean look solid */
+        }
+
+        /* Target the last ruler block to remove the right border for a clean look */
+        #ruler-display .ruler-block:last-child {
+            border-right: none;
+        }
+
+        /* --- COLOR STYLING --- */
+        
+        /* New class for the app card background (requested light blue) */
+        .bg-app-card {
+            background-color: #e6f0f7;
+        }
+
+        /* Custom colors for the alternating ruler blocks */
+        .color-blue {
+            background-color: #0f6bb4; /* Dark Blue */
+        }
+        .color-light-blue {
+            /* Calculated medium blue: midpoint between #0f6bb4 and #e6f0f7 */
+            background-color: #7baed6;
+        }
+
+        /* Bean block color */
+        .bean-color {
+            background-color: #12a553; /* Green */
+        }
+        .bean-empty {
+            background-color: transparent; 
+        }
+
+        /* Custom classes to replace Tailwind utilities using the new hex codes */
+        .text-new-blue {
+            color: #0f6bb4;
+        }
+        .bg-new-blue {
+            background-color: #0f6bb4;
+        }
+        .hover\:bg-new-blue-dark:hover {
+            /* Slightly darker shade for a good hover effect */
+            background-color: #0a4f86; 
+        }
+        .text-new-green {
+            color: #12a553;
+        }
+
+        /* Ensure smooth interaction */
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-white min-h-screen flex items-center justify-center p-4 font-sans">
+
+    <!-- Main Application Card (Now using the new light blue background) -->
+    <div id="app" class="bg-app-card p-6 md:p-10 rounded-xl shadow-2xl w-full max-w-xl space-y-6">
+
+        <!-- Updated Title -->
+        <h1 class="text-3xl font-extrabold text-gray-800 text-center">
+            Bean Measuring
+        </h1>
+
+        <!-- Scoreboard (Now uses bg-gray-200 for a slightly darker box) -->
+        <div class="flex justify-between items-center bg-gray-200 p-4 rounded-lg shadow-inner">
+            <span class="text-lg font-semibold text-gray-700">Score:</span>
+            <span id="score-display" class="text-3xl font-bold text-new-blue">0</span>
+        </div>
+
+        <!-- Instructions -->
+        <p class="text-sm text-gray-600 text-center">
+            Count how many blocks long the green bean is and enter your guess below.
+        </p>
+
+        <!-- Visualization Area -->
+        <div> 
+            
+            <!-- Bean Display Container (No border, 20px height) -->
+            <div id="bean-display-wrapper">
+                <div id="bean-display" class="bean-container">
+                    <!-- Bean blocks will be inserted here -->
+                </div>
+            </div>
+
+            <!-- Ruler Display Container (40px height, with border) -->
+            <div id="ruler-display-wrapper">
+                <div id="ruler-display" class="ruler-container shadow-md ring-2 ring-gray-300">
+                    <!-- Ruler blocks will be inserted here by JavaScript -->
+                </div>
+            </div>
+            
+        </div>
+
+        <!-- Input and Submit Area -->
+        <div class="flex flex-col space-y-4">
+            <label for="guess-input" class="text-lg font-medium text-gray-700">Your Guess (Blocks):</label>
+            <div class="flex space-x-3">
+                <input
+                    type="number"
+                    id="guess-input"
+                    min="1"
+                    max="30"
+                    placeholder=""
+                    class="flex-grow p-3 border-2 border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-xl text-center shadow-inner"
+                />
+                <button
+                    id="submit-button"
+                    class="px-6 py-3 text-lg bg-new-blue text-white font-bold rounded-lg hover:bg-new-blue-dark transition duration-150 ease-in-out shadow-md disabled:bg-gray-400"
+                >
+                    Submit
+                </button>
+            </div>
+        </div>
+
+        <!-- Feedback Message -->
+        <div id="message-display" class="text-center font-semibold h-8 pt-1">
+            <!-- Messages (Correct/Incorrect) will appear here -->
+        </div>
+
+    </div>
+
+    <script type="module">
+        // Global game state variables
+        let score = 0;
+        let currentBeanLength = 0;
+        const RULER_LENGTH = 30;
+
+        // DOM elements
+        const scoreDisplay = document.getElementById('score-display');
+        const rulerDisplay = document.getElementById('ruler-display');
+        const beanDisplay = document.getElementById('bean-display'); 
+        const guessInput = document.getElementById('guess-input');
+        const submitButton = document.getElementById('submit-button');
+        const messageDisplay = document.getElementById('message-display');
+
+        /**
+         * Renders the 30-block ruler with alternating colors and separation lines.
+         */
+        function renderRuler() {
+            rulerDisplay.innerHTML = ''; // Clear previous display
+            
+            for (let i = 0; i < RULER_LENGTH; i++) {
+                // Determine the base color for the ruler block
+                // Color alternates every 5 blocks: 0-4 (Dark Blue), 5-9 (Medium Blue), etc.
+                const groupIndex = Math.floor(i / 5);
+                // color-light-blue now refers to the new medium blue
+                const baseColorClass = (groupIndex % 2 === 0) ? 'color-blue' : 'color-light-blue';
+
+                const block = document.createElement('div');
+                block.classList.add('ruler-block', baseColorClass); // Use ruler-block for separation lines
+                
+                rulerDisplay.appendChild(block);
+            }
+        }
+
+        /**
+         * Renders the bean visualization as a single solid block.
+         */
+        function renderBean() {
+            beanDisplay.innerHTML = ''; // Clear previous display
+
+            for (let i = 0; i < RULER_LENGTH; i++) {
+                const block = document.createElement('div');
+                
+                // Use bean-visual-block which has no internal border-right
+                block.classList.add('bean-visual-block');
+                
+                // Determine if this block is part of the bean (green) or empty space (transparent)
+                if (i < currentBeanLength) {
+                    block.classList.add('bean-color');
+                } else {
+                    block.classList.add('bean-empty');
+                }
+                
+                beanDisplay.appendChild(block);
+            }
+        }
+
+        /**
+         * Generates a new random length for the bean and updates the display.
+         */
+        function generateNewProblem() {
+            // Re-enable input and button
+            guessInput.disabled = false;
+            submitButton.disabled = false;
+
+            // Generate a new random length between 1 and RULER_LENGTH (30)
+            currentBeanLength = Math.floor(Math.random() * RULER_LENGTH) + 1;
+
+            // Reset UI elements
+            messageDisplay.textContent = '';
+            messageDisplay.className = 'text-center font-semibold h-8 pt-1';
+            guessInput.value = '';
+            
+            // Render the new bean and ruler
+            renderRuler();
+            renderBean();
+            
+            // Focus on input for quick play
+            guessInput.focus();
+        }
+
+        /**
+         * Checks the user's guess against the actual bean length.
+         * Treats any incorrect or invalid input (e.g., >30, <1, non-numeric) as a simple incorrect guess.
+         */
+        function checkGuess() {
+            const guess = parseInt(guessInput.value, 10);
+
+            if (guess === currentBeanLength) {
+                // Correct Answer Logic
+                score++;
+                scoreDisplay.textContent = score;
+                messageDisplay.textContent = "🎉 Congratulations! That's correct!";
+                // Use new green color class for success
+                messageDisplay.className = 'text-center font-semibold h-8 pt-1 text-new-green animate-pulse'; 
+
+                // Disable input during the delay
+                guessInput.disabled = true;
+                submitButton.disabled = true;
+
+                // Wait 2 seconds before generating a new problem
+                setTimeout(() => {
+                    generateNewProblem();
+                }, 2000);
+
+            } else {
+                // Incorrect or Invalid Answer Logic
+                messageDisplay.textContent = "Try again! You can do it!";
+                // Keep red for error messages
+                messageDisplay.className = 'text-center font-semibold h-8 pt-1 text-red-500';
+                guessInput.value = ''; // Clear input for next try
+                guessInput.focus();
+            }
+        }
+
+        // --- Event Listeners and Initialization ---
+
+        // 1. Submit button click handler
+        submitButton.addEventListener('click', checkGuess);
+
+        // 2. Enter key press handler on the input field
+        guessInput.addEventListener('keypress', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault(); // Prevents default form submission behavior
+                checkGuess();
+            }
+        });
+
+        // 3. Initial game setup on window load
+        window.onload = function() {
+            // Initialize the ruler display once
+            renderRuler(); 
+            // Start the game
+            generateNewProblem();
+        };
+
+    </script>
+</body>
+</html>
